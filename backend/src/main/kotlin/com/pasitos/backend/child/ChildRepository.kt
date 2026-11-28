@@ -8,6 +8,7 @@ import com.pasitos.shared.api.child.ChildStatus
 import com.pasitos.shared.api.child.GUARDIAN_DECLARATION_VERSION
 import com.pasitos.shared.api.child.Sex
 import org.jetbrains.exposed.sql.*
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Instant
 import java.util.UUID
 
@@ -36,6 +37,16 @@ class ChildRepository {
     internal fun update(id: UUID, data: ChildData) {
         C.update({ C.id eq id }) { write(it, data) }
     }
+
+    /** Borrado físico (RN-HIJ-08). Sus consentimientos e invitaciones se borran en cascada. */
+    internal fun delete(id: UUID) {
+        C.deleteWhere { C.id eq id }
+    }
+
+    /** Ascendente, solo de [childIds]. No hay lápidas: un perfil eliminado se borra físicamente. */
+    internal fun changesSince(childIds: Set<UUID>, cursor: Long, limit: Int): List<Pair<Long, StoredChild>> = C.selectAll()
+        .where { (C.id inList childIds) and (C.syncVersion greater cursor) }
+        .orderBy(C.syncVersion).limit(limit).map { it[C.syncVersion] to stored(it) }
 
     /** RF-HIJ-01: la declaración de representación queda como consentimiento, con la versión del texto. */
     internal fun insertDeclaration(accountId: UUID, childId: UUID, now: Instant) {

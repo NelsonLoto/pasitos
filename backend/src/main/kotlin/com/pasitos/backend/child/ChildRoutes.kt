@@ -2,7 +2,9 @@ package com.pasitos.backend.child
 
 import com.pasitos.backend.auth.caller
 import com.pasitos.backend.common.childNotFound
+import com.pasitos.backend.common.invalidInput
 import com.pasitos.backend.sync.syncUuid
+import com.pasitos.shared.api.child.ChildDeletionExpectation
 import com.pasitos.shared.api.child.CreateChildRequest
 import com.pasitos.shared.api.child.UpdateChildRequest
 import io.ktor.http.HttpStatusCode
@@ -40,6 +42,19 @@ fun Application.configureChildren(service: ChildService) {
                             val childId = call.childId()
                             val request = call.receive<UpdateChildRequest>()
                             call.respond(withContext(Dispatchers.IO) { service.update(caller, childId, request) })
+                        }
+                        get("/deletion-preview") {
+                            val caller = call.caller()
+                            val childId = call.childId()
+                            call.respond(withContext(Dispatchers.IO) { service.deletionPreview(caller, childId) })
+                        }
+                        delete {
+                            val caller = call.caller()
+                            val childId = call.childId()
+                            val expected = ChildDeletionExpectation.fromWireName(call.request.queryParameters[ChildDeletionExpectation.QUERY_PARAMETER])
+                                ?: throw invalidInput(mapOf(ChildDeletionExpectation.QUERY_PARAMETER to "Indicá si se elimina el perfil o si dejás de ser tutor"))
+                            withContext(Dispatchers.IO) { service.delete(caller, childId, expected) }
+                            call.respond(HttpStatusCode.NoContent)
                         }
                     }
                 }

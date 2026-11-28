@@ -3,12 +3,23 @@ package com.pasitos.backend
 import com.pasitos.backend.account.AccountsTable
 import com.pasitos.backend.account.ConsentsTable
 import com.pasitos.backend.auth.*
+import com.pasitos.backend.child.ChildDataPurger
 import com.pasitos.backend.child.ChildService
 import com.pasitos.backend.child.ChildrenTable
 import com.pasitos.backend.child.configureChildren
+import com.pasitos.backend.common.ApiException
 import com.pasitos.backend.common.DatabaseConfig
 import com.pasitos.backend.common.DatabaseFactory
 import com.pasitos.backend.guardianship.GuardianshipsTable
+import com.pasitos.backend.sync.AccessRevocationsTable
+import com.pasitos.backend.sync.SyncService
+import com.pasitos.shared.api.sync.SyncMutation
+import com.pasitos.shared.api.sync.SyncPushRequest
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.util.concurrent.ExecutionException
 import com.pasitos.shared.api.ErrorCode
 import com.pasitos.shared.api.ErrorResponse
 import com.pasitos.shared.api.auth.AuthResponse
@@ -64,11 +75,16 @@ class ChildIntegrationTest {
 
     @BeforeEach fun reset() = transaction(factory.database) { exec("TRUNCATE accounts, children, access_revocations CASCADE"); Unit }
 
+    /** Registra qué niños borró, como haría el purgador de otro dominio (RN-HIJ-08). */
+    private val purged = java.util.concurrent.CopyOnWriteArrayList<UUID>()
+    private val service get() = ChildService(factory.database, clock, listOf(ChildDataPurger { purged.add(it) }))
+    private val sync = SyncService(factory.database, productionSyncRegistry())
+
     private fun Application.app() {
         configureHttp(factory::isHealthy)
         val config = AuthConfig(secret, "1", 500)
         configureAuth(AuthService(factory.database, config, AuthTokens(config, clock), passwords, clock), config)
-        configureChildren(ChildService(factory.database, clock))
+        configureChildren(service)
     }
 
     private suspend fun HttpClient.tutor(email: String = "${UUID.randomUUID()}@example.test"): Tutor {
@@ -120,12 +136,27 @@ class ChildIntegrationTest {
         assertEquals(rule, response.error().rule)
     }
 
-    private fun addSecondary(childId: String, account: UUID) = transaction(factory.database) {
+    /** Hasta I1-B5 no hay invitaciones: el tutor secundario se agrega directo en la base. */
+    private fun addSecondary(childId: String, account: UUID, since: Instant = clock.now) = transaction(factory.database) {
         GuardianshipsTable.insert {
             it[GuardianshipsTable.childId] = UUID.fromString(childId); it[accountId] = account
-            it[role] = "SECONDARY"; it[syncVersion] = 0
+            it[role] = "SECONDARY"; it[syncVersion] = 0; it[createdAt] = since
         }
         Unit
+    }
+
+    private suspend fun HttpClient.preview(tutor: Tutor, id: String) = get("/api/v1/children/$id/deletion-preview") { bearerAuth(tutor.token) }
+
+    private suspend fun HttpClient.remove(tutor: Tutor, id: String, expect: String?) =
+        delete("/api/v1/children/$id" + (expect?.let { "?expect=$it" } ?: "")) { bearerAuth(tutor.token) }
+
+    private fun roles(childId: String): Map<UUID, Pair<String, Boolean>> = transaction(factory.database) {
+        GuardianshipsTable.selectAll().where { GuardianshipsTable.childId eq UUID.fromString(childId) }
+            .associate { it[GuardianshipsTable.accountId] to (it[GuardianshipsTable.role] to (it[GuardianshipsTable.deletedAt] != null)) }
+    }
+
+    private fun revocations(): List<Pair<UUID, UUID>> = transaction(factory.database) {
+        AccessRevocationsTable.selectAll().map { it[AccessRevocationsTable.accountId] to it[AccessRevocationsTable.childId] }
     }
 
     private fun childCount() = transaction(factory.database) { ChildrenTable.selectAll().count() }
@@ -334,6 +365,127 @@ class ChildIntegrationTest {
                 assertEquals("23514", error.sqlState)
             }
         } finally { rollback() }
+    }
+
+    @Test fun `RF-HIJ-09 CA1 el unico tutor elimina el perfil con todos sus datos`() = testApplication {
+        application { app() }
+        val tutor = client.tutor()
+        val id = creation().id
+        client.create(tutor, creation(UUID.fromString(id)))
+        assertEquals(DeletionPreviewResponse(onlyGuardian = true), json.decodeFromString(client.preview(tutor, id).bodyAsText()))
+        assertEquals(HttpStatusCode.NoContent, client.remove(tutor, id, "delete").status)
+        assertEquals(HttpStatusCode.NotFound, client.read(tutor, id).status)
+        assertEquals(listOf(UUID.fromString(id)), purged) // RN-HIJ-08: cada dominio borra lo suyo.
+        assertEquals(listOf(tutor.id to UUID.fromString(id)), revocations())
+        transaction(factory.database) {
+            assertEquals(0, ChildrenTable.selectAll().count() + GuardianshipsTable.selectAll().count())
+            assertEquals(listOf("TERMS"), ConsentsTable.selectAll().map { it[ConsentsTable.type] }) // La declaración se fue con el niño.
+        }
+    }
+
+    @Test fun `RF-HIJ-09 CA2 con otros tutores deja de serlo y el rol pasa al secundario mas antiguo`() = testApplication {
+        application { app() }
+        val principal = client.tutor()
+        val older = client.tutor()
+        val newer = client.tutor()
+        val id = creation().id
+        client.create(principal, creation(UUID.fromString(id)))
+        addSecondary(id, newer.id, since = Instant.parse("2026-11-18T12:10:00Z"))
+        addSecondary(id, older.id, since = Instant.parse("2026-11-18T12:05:00Z"))
+        assertEquals(DeletionPreviewResponse(onlyGuardian = false), json.decodeFromString(client.preview(principal, id).bodyAsText()))
+        assertEquals(HttpStatusCode.NoContent, client.remove(principal, id, "leave").status)
+        assertEquals(mapOf(principal.id to ("PRINCIPAL" to true), older.id to ("PRINCIPAL" to false), newer.id to ("SECONDARY" to false)), roles(id))
+        assertEquals(HttpStatusCode.NotFound, client.read(principal, id).status)
+        assertEquals("Luz", client.read(newer, id).child().firstName) // El perfil sigue para los demás.
+        assertEquals(listOf(principal.id to UUID.fromString(id)), revocations())
+        assertTrue(purged.isEmpty())
+    }
+
+    @Test fun `RF-HIJ-09 un tutor secundario no puede eliminar el perfil para todos`() = testApplication {
+        application { app() }
+        val principal = client.tutor()
+        val secondary = client.tutor()
+        val id = creation().id
+        client.create(principal, creation(UUID.fromString(id)))
+        addSecondary(id, secondary.id)
+        val refused = client.remove(secondary, id, "delete")
+        assertEquals(HttpStatusCode.Conflict, refused.status)
+        assertEquals(ErrorCode.DELETION_PREVIEW_OUTDATED, refused.error().code)
+        assertEquals(1, childCount())
+        assertEquals(HttpStatusCode.NoContent, client.remove(secondary, id, "leave").status)
+        assertEquals(mapOf(principal.id to ("PRINCIPAL" to false), secondary.id to ("SECONDARY" to true)), roles(id))
+        // Ahora el principal es el único tutor: un DELETE con lo que mostraba antes ya no coincide.
+        assertEquals(HttpStatusCode.Conflict, client.remove(principal, id, "leave").status)
+        assertEquals(DeletionPreviewResponse(onlyGuardian = true), json.decodeFromString(client.preview(principal, id).bodyAsText()))
+    }
+
+    @Test fun `RF-HIJ-09 sin expect responde 400 y otra cuenta recibe 404`() = testApplication {
+        application { app() }
+        val tutor = client.tutor()
+        val outsider = client.tutor()
+        val id = creation().id
+        client.create(tutor, creation(UUID.fromString(id)))
+        assertFields(client.remove(tutor, id, null), "expect")
+        assertFields(client.remove(tutor, id, "DELETE"), "expect")
+        val missing = client.preview(outsider, UUID.randomUUID().toString()).bodyAsText()
+        for (response in listOf(client.preview(outsider, id), client.remove(outsider, id, "delete"))) {
+            assertEquals(HttpStatusCode.NotFound, response.status)
+            assertEquals(missing, response.bodyAsText())
+        }
+        assertEquals(1, childCount())
+        assertTrue(revocations().isEmpty())
+    }
+
+    @Test fun `RF-HIJ-09 dos tutores que se van a la vez no eliminan el perfil`() = testApplication {
+        application { app() }
+        val principal = client.tutor()
+        val secondary = client.tutor()
+        val id = creation().id
+        client.create(principal, creation(UUID.fromString(id)))
+        addSecondary(id, secondary.id)
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val results = listOf(principal, secondary).map { tutor ->
+                pool.submit<Unit> { start.await(); service.delete(Caller(tutor.id, UUID.randomUUID()), UUID.fromString(id), ChildDeletionExpectation.LEAVE) }
+            }
+            start.countDown()
+            val failures = results.mapNotNull { result ->
+                try { result.get(30, TimeUnit.SECONDS); null } catch (failure: ExecutionException) { failure.cause }
+            }
+            // El segundo ve que quedó solo y no coincide con lo que esperaba: no borra el perfil sin avisar.
+            assertEquals(ErrorCode.DELETION_PREVIEW_OUTDATED, (failures.single() as ApiException).error.code)
+        } finally { pool.shutdownNow() }
+        assertEquals(1, childCount())
+        assertEquals(listOf("PRINCIPAL"), roles(id).values.filter { !it.second }.map { it.first })
+    }
+
+    @Test fun `I1-B4 CHILD y GUARDIANSHIP se sincronizan solo a los tutores y la baja llega como lapida`() = testApplication {
+        application { app() }
+        val principal = client.tutor()
+        val secondary = client.tutor()
+        val outsider = client.tutor()
+        val id = creation().id
+        client.create(principal, creation(UUID.fromString(id)))
+        addSecondary(id, secondary.id)
+        val first = sync.changes(Caller(principal.id, UUID.randomUUID()), 0)
+        val child = first.changes.getValue(ChildSync.CHILDREN_COLLECTION).single()
+        assertEquals(client.read(principal, id).child(), json.decodeFromJsonElement(ChildResponse.serializer(), child))
+        assertEquals(false, child.getValue("deleted").jsonPrimitive.boolean)
+        val rows = first.changes.getValue(ChildSync.GUARDIANSHIPS_COLLECTION)
+        assertEquals(setOf(principal.id.toString(), secondary.id.toString()), rows.map { it.getValue("accountId").jsonPrimitive.content }.toSet())
+        assertTrue(rows.all { it.keys == setOf("childId", "accountId", "role", "deleted") }) // Sin nombres ni emails.
+        assertEquals(2, sync.snapshot(Caller(secondary.id, UUID.randomUUID()), UUID.fromString(id)).changes.getValue(ChildSync.GUARDIANSHIPS_COLLECTION).size)
+        assertTrue(sync.changes(Caller(outsider.id, UUID.randomUUID()), 0).changes.isEmpty())
+        val readOnly = SyncMutation(UUID.randomUUID().toString(), ChildSync.CHILD_ENTITY, "UPSERT", buildJsonObject { put("id", id) })
+        assertEquals("invalid_input", sync.push(Caller(principal.id, UUID.randomUUID()), SyncPushRequest(listOf(readOnly))).results.single().code)
+
+        client.remove(secondary, id, "leave")
+        val tombstone = sync.changes(Caller(principal.id, UUID.randomUUID()), first.cursor).changes.getValue(ChildSync.GUARDIANSHIPS_COLLECTION).single()
+        assertEquals(secondary.id.toString() to true, tombstone.getValue("accountId").jsonPrimitive.content to tombstone.getValue("deleted").jsonPrimitive.boolean)
+        assertEquals(listOf(id), sync.changes(Caller(secondary.id, UUID.randomUUID()), first.cursor).revokedChildIds)
+        client.remove(principal, id, "delete")
+        assertEquals(listOf(id), sync.changes(Caller(principal.id, UUID.randomUUID()), first.cursor).revokedChildIds)
     }
 
     private class FixedClock(var now: Instant) : Clock() {
