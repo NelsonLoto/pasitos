@@ -7,7 +7,8 @@ import java.time.temporal.ChronoUnit
 /** Semanas de gestación de un niño nacido a término: es el valor de "No lo sé" (RN-HIJ-03). */
 const val TERM_GESTATIONAL_WEEKS: Int = 40
 
-private val GESTATIONAL_WEEKS_RANGE = 22..42
+/** Semanas de gestación admitidas (RN-HIJ-03). */
+val GESTATIONAL_WEEKS_RANGE: IntRange = 22..42
 private const val PRETERM_BELOW_WEEKS = 37
 private const val CORRECTED_AGE_UNTIL_MONTHS = 24L
 
@@ -20,7 +21,7 @@ private const val CORRECTED_AGE_UNTIL_MONTHS = 24L
  *   falta ("14 días · faltan 10 semanas para su fecha de término"); desde esa fecha, la edad corregida
  *   ("4 meses y 10 días · 2 meses y 13 días corregidos").
  *
- * Es pura: [date] la elige quien llama, con ArgentinaClock.today() en la app y el backend (ADR-26).
+ * Es pura: [date] la elige quien llama, con [argentinaToday] (ADR-26).
  *
  * @throws IllegalArgumentException si [gestationalWeeks] está fuera de 22..42 o [date] es anterior a
  *   [birthDate]. El mensaje no incluye las fechas, para que no lleguen a un log.
