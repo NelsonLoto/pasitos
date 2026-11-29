@@ -34,7 +34,7 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
     configureHttp(database::isHealthy)
     val clock = Clock.systemUTC()
     configureAuth(AuthService(database.database, config.auth, AuthTokens(config.auth, clock), PasswordHasher(), clock), config.auth)
-    configureChildren(ChildService(database.database, clock))
+    configureChildren(ChildService(database.database, clock, productionChildPurgers()))
     configureSync(SyncService(database.database, productionSyncRegistry()))
 }
 
