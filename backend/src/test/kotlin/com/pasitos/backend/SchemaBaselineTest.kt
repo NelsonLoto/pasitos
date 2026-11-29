@@ -3,6 +3,7 @@ package com.pasitos.backend
 import com.pasitos.backend.account.AccountsTable
 import com.pasitos.backend.account.ConsentsTable
 import com.pasitos.backend.auth.SessionsTable
+import com.pasitos.backend.child.ChildrenTable
 import com.pasitos.backend.common.AppConfig
 import com.pasitos.backend.common.DatabaseFactory
 import com.pasitos.backend.guardianship.GuardianshipsTable
@@ -77,7 +78,7 @@ class SchemaBaselineTest {
 
     @Test fun `I0-11 CA2 cada tabla de Exposed coincide con su tabla`() = inTransaction {
         // selectAll() falla si el objeto declara una columna que la tabla no tiene (13 · Migraciones).
-        listOf(AccountsTable, ConsentsTable, SessionsTable, GuardianshipsTable, AccessRevocationsTable)
+        listOf(AccountsTable, ConsentsTable, SessionsTable, ChildrenTable, GuardianshipsTable, AccessRevocationsTable)
             .forEach { it.selectAll().limit(0).toList() }
     }
 
@@ -220,7 +221,7 @@ class SchemaBaselineTest {
         assertEquals(listOf("set_sync_version"), strings(
             "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'",
         ))
-        assertEquals(listOf("$BASELINE_VERSION true", "2026.11.26.0935 true"), strings(
+        assertEquals(listOf("$BASELINE_VERSION true", "2026.11.26.0935 true", "2026.11.28.1915 true"), strings(
             "SELECT version || ' ' || success::text FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
         ))
     }
