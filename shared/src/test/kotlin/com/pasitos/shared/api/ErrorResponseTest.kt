@@ -26,7 +26,17 @@ class ErrorResponseTest {
     }
 
     @Test fun `I0-02 un codigo desconocido se lee como UNKNOWN`() {
-        val json = """{"code":"child_not_found","message":"No se encontró ese perfil"}"""
+        val json = """{"code":"code_from_a_newer_version","message":"Ocurrió un error"}"""
         assertEquals(ErrorCode.UNKNOWN, Json.decodeFromString<ErrorResponse>(json).code)
+    }
+
+    @Test fun `I1-B4 un 422 lleva el ID de la regla y los demas errores no lo envian`() {
+        val error = ErrorResponse(ErrorCode.BUSINESS_RULE, "La fecha de nacimiento no puede ser futura", rule = "RN-HIJ-01")
+        assertEquals(
+            """{"code":"business_rule","message":"La fecha de nacimiento no puede ser futura","rule":"RN-HIJ-01"}""",
+            Json.encodeToString(error),
+        )
+        assertEquals(error, Json.decodeFromString<ErrorResponse>(Json.encodeToString(error)))
+        assertEquals(null, Json.decodeFromString<ErrorResponse>("""{"code":"child_not_found","message":"No se encontró ese perfil"}""").rule)
     }
 }

@@ -185,10 +185,11 @@ class SyncIntegrationTest {
         transaction(factory.database) { assertEquals(1L, Rows.selectAll().count()) }
     }
 
-    @Test fun `ADR-28 registro de produccion vacio rechaza escrituras y no publica entidades prematuramente`() {
+    @Test fun `ADR-28 el registro de produccion publica solo hijos y tutorias y rechaza escrituras`() {
         val production = SyncService(factory.database, productionSyncRegistry())
         transaction(factory.database) { seed() }
-        assertTrue(production.changes(owner, 0).changes.isEmpty())
+        // Desde I1-B4 publica CHILD y GUARDIANSHIP; las mediciones de prueba no salen hasta que I1-B6 las registre.
+        assertEquals(setOf("children", "guardianships"), production.changes(owner, 0).changes.keys)
         assertEquals("invalid_input", production.push(owner, SyncPushRequest(listOf(mutation(UUID.randomUUID())))).results.single().code)
         val readOnly = mutation(UUID.randomUUID()).copy(entity = "CHILD")
         assertEquals("invalid_input", service.push(owner, SyncPushRequest(listOf(readOnly))).results.single().code)

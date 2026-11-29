@@ -17,6 +17,8 @@ data class ErrorResponse(
     val code: ErrorCode,
     val message: String,
     val fields: Map<String, String>? = null,
+    /** Solo en un 422 `business_rule`: el ID de la regla de la SPEC, por ejemplo `RN-HIJ-01`. */
+    val rule: String? = null,
 )
 
 /**
@@ -37,6 +39,15 @@ enum class ErrorCode(val wireName: String) {
     EMAIL_ALREADY_IN_USE("email_already_in_use"),
     ACCOUNT_LOCKED("account_locked"),
     TERMS_REQUIRED("terms_required"),
+
+    /** 404: el niño no existe o la cuenta no es su tutor; las dos respuestas son iguales (11 · Backend §4). */
+    CHILD_NOT_FOUND("child_not_found"),
+
+    /** 409: el id de un alta ya existe con otros datos o es de otra cuenta. La app lo consulta con GET. */
+    CHILD_ID_IN_USE("child_id_in_use"),
+
+    /** 409: entre la vista previa y la eliminación cambió si hay otros tutores. La app la vuelve a pedir. */
+    DELETION_PREVIEW_OUTDATED("deletion_preview_outdated"),
 
     /** Un código que esta versión no conoce. El backend nunca lo envía. */
     UNKNOWN("unknown"),

@@ -12,7 +12,7 @@ application { mainClass.set("com.pasitos.backend.ApplicationKt") }
 
 val ktorVersion = "3.6.1"
 val exposedVersion = "0.61.0"
-val flywayVersion = "13.12.1"
+val flywayVersion = "13.12.2"
 dependencies {
     implementation("com.pasitos:shared")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
@@ -25,8 +25,11 @@ dependencies {
     implementation("io.ktor:ktor-server-auth-jwt:$ktorVersion")
     implementation("io.ktor:ktor-server-rate-limit:$ktorVersion")
     implementation("com.auth0:java-jwt:4.6.2")
+    // Directa para no heredar la 0.24.1 de ktor-server-auth-jwt, que trae Guava 33.6.0 (GHSA-xxph-c9ww-hj94).
+    // La usa I1-B2 para verificar los ID tokens de Google.
+    implementation("com.auth0:jwks-rsa:0.24.2")
     implementation("at.favre.lib:bcrypt:0.10.2")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.exposed:exposed-core:$exposedVersion")
     implementation("org.jetbrains.exposed:exposed-jdbc:$exposedVersion")
     implementation("org.jetbrains.exposed:exposed-java-time:$exposedVersion")
@@ -34,7 +37,7 @@ dependencies {
     implementation("org.flywaydb:flyway-core:$flywayVersion")
     implementation("org.flywaydb:flyway-database-postgresql:$flywayVersion")
     implementation("org.postgresql:postgresql:42.7.14")
-    implementation("ch.qos.logback:logback-classic:1.6.6")
+    implementation("ch.qos.logback:logback-classic:1.6.7")
     implementation("io.github.cdimascio:dotenv-kotlin:6.5.1")
     testImplementation(kotlin("test-junit5"))
     testImplementation(platform("org.junit:junit-bom:6.1.3"))

@@ -9,6 +9,8 @@ import com.pasitos.backend.auth.AuthService
 import com.pasitos.backend.auth.AuthTokens
 import com.pasitos.backend.auth.PasswordHasher
 import com.pasitos.backend.auth.configureAuth
+import com.pasitos.backend.child.ChildService
+import com.pasitos.backend.child.configureChildren
 import com.pasitos.backend.sync.SyncService
 import com.pasitos.backend.sync.configureSync
 import java.time.Clock
@@ -32,6 +34,7 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
     configureHttp(database::isHealthy)
     val clock = Clock.systemUTC()
     configureAuth(AuthService(database.database, config.auth, AuthTokens(config.auth, clock), PasswordHasher(), clock), config.auth)
+    configureChildren(ChildService(database.database, clock, productionChildPurgers()))
     configureSync(SyncService(database.database, productionSyncRegistry()))
 }
 

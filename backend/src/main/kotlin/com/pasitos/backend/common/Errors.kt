@@ -15,6 +15,16 @@ import kotlinx.coroutines.CancellationException
 /** Error de dominio que se responde tal cual; ErrorResponse y ErrorCode viven en shared/api (I0-02). */
 class ApiException(val status: HttpStatusCode, val error: ErrorResponse) : RuntimeException(error.code.wireName)
 
+/** 400 con el motivo de cada campo. Los mensajes no repiten lo que escribió el usuario. */
+fun invalidInput(fields: Map<String, String>) =
+    ApiException(HttpStatusCode.BadRequest, ErrorResponse(ErrorCode.INVALID_INPUT, "Revisá los datos ingresados", fields))
+
+/** 422 con el ID de la regla de la SPEC que no se cumple (11 · Backend §5). */
+fun businessRule(rule: String, message: String) =
+    ApiException(HttpStatusCode.UnprocessableEntity, ErrorResponse(ErrorCode.BUSINESS_RULE, message, rule = rule))
+
+fun forbidden(message: String) = ApiException(HttpStatusCode.Forbidden, ErrorResponse(ErrorCode.FORBIDDEN, message))
+
 fun Application.configureErrors() {
     val errorLogger = org.slf4j.LoggerFactory.getLogger("com.pasitos.backend.Errors")
     install(StatusPages) {
