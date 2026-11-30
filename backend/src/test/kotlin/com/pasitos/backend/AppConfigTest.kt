@@ -9,7 +9,8 @@ import kotlin.test.assertFalse
 
 class AppConfigTest {
     private val values = mapOf("DB_HOST" to "localhost", "DB_NAME" to "pasitos_test",
-        "DB_USER" to "test", "DB_PASSWORD" to "synthetic-password", "JWT_SECRET" to "test-only-".repeat(8))
+        "DB_USER" to "test", "DB_PASSWORD" to "synthetic-password", "JWT_SECRET" to "test-only-".repeat(8),
+        "SMTP_HOST" to "localhost", "SMTP_PORT" to "1025", "MAIL_FROM" to "sender@example.test", "PUBLIC_BASE_URL" to "https://example.test")
 
     @Test fun `I0-04 configura local ci y staging sin valores secretos por defecto`() {
         for ((value, expected) in listOf("local" to AppEnvironment.LOCAL, "ci" to AppEnvironment.CI, "staging" to AppEnvironment.STAGING)) {
