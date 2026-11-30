@@ -3,6 +3,7 @@ package com.pasitos.backend.auth
 import com.pasitos.shared.api.auth.LoginRequest
 import com.pasitos.shared.api.auth.RefreshRequest
 import com.pasitos.shared.api.auth.RegisterRequest
+import com.pasitos.shared.api.auth.EmailRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
@@ -21,7 +22,7 @@ private data class SessionPrincipal(val caller: Caller)
 
 fun ApplicationCall.caller(): Caller = principal<SessionPrincipal>()?.caller ?: throw unauthorized()
 
-fun Application.configureAuth(service: AuthService, config: AuthConfig) {
+fun Application.configureAuth(service: AuthService, config: AuthConfig, emailLinks: EmailLinkService) {
     install(Authentication) {
         jwt("session") {
             realm = "pasitos"
@@ -47,6 +48,14 @@ fun Application.configureAuth(service: AuthService, config: AuthConfig) {
         route("/api/v1") {
             rateLimit(RateLimitName("auth")) {
                 route("/auth") {
+                    post("/email-verification") {
+                        val request = call.receive<EmailRequest>()
+                        call.respond(withContext(Dispatchers.IO) { emailLinks.request(request.email, true) })
+                    }
+                    post("/password-reset") {
+                        val request = call.receive<EmailRequest>()
+                        call.respond(withContext(Dispatchers.IO) { emailLinks.request(request.email, false) })
+                    }
                     post("/register") {
                         val request = call.receive<RegisterRequest>()
                         call.respond(HttpStatusCode.Created, withContext(Dispatchers.IO) { service.register(request) })
