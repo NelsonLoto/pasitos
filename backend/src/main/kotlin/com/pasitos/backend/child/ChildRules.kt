@@ -3,6 +3,8 @@ package com.pasitos.backend.child
 import com.pasitos.backend.common.businessRule
 import com.pasitos.backend.common.invalidInput
 import com.pasitos.backend.sync.syncUuid
+import com.pasitos.shared.api.LENGTH_CM_DECIMALS
+import com.pasitos.shared.api.WEIGHT_KG_DECIMALS
 import com.pasitos.shared.api.child.*
 import com.pasitos.shared.time.GESTATIONAL_WEEKS_RANGE
 import com.pasitos.shared.time.TERM_GESTATIONAL_WEEKS

@@ -7,6 +7,7 @@ import com.pasitos.backend.child.ChildrenTable
 import com.pasitos.backend.common.AppConfig
 import com.pasitos.backend.common.DatabaseFactory
 import com.pasitos.backend.guardianship.GuardianshipsTable
+import com.pasitos.backend.measurement.MeasurementsTable
 import com.pasitos.backend.sync.AccessRevocationsTable
 import io.ktor.client.request.get
 import io.ktor.http.HttpStatusCode
@@ -78,7 +79,7 @@ class SchemaBaselineTest {
 
     @Test fun `I0-11 CA2 cada tabla de Exposed coincide con su tabla`() = inTransaction {
         // selectAll() falla si el objeto declara una columna que la tabla no tiene (13 · Migraciones).
-        listOf(AccountsTable, ConsentsTable, SessionsTable, ChildrenTable, GuardianshipsTable, AccessRevocationsTable)
+        listOf(AccountsTable, ConsentsTable, SessionsTable, ChildrenTable, GuardianshipsTable, AccessRevocationsTable, MeasurementsTable)
             .forEach { it.selectAll().limit(0).toList() }
     }
 
@@ -159,6 +160,21 @@ class SchemaBaselineTest {
         assertRejected(CHECK, measurementSql(child, owner, "2026-11-11", weightKg = null))
     }
 
+    @Test fun `RN-CRE-03 y RN-CRE-11 la forma va con la longitud y los valores son positivos`() = inTransaction {
+        val owner = account()
+        val child = child(owner)
+        exec(measurementSql(child, owner, "2026-11-01", weightKg = null, lengthCm = "65.5", position = "'LYING'", headCm = "42.0"))
+        exec(measurementSql(child, owner, "2026-11-02", weightKg = null, lengthCm = "66.0", position = "'STANDING'"))
+        assertRejected(CHECK, measurementSql(child, owner, "2026-11-03", lengthCm = "65.5", position = "NULL"))
+        assertRejected(CHECK, measurementSql(child, owner, "2026-11-04", position = "'LYING'"))
+        assertRejected(CHECK, measurementSql(child, owner, "2026-11-05", lengthCm = "65.5", position = "'SITTING'"))
+        for (zero in listOf(
+            measurementSql(child, owner, "2026-11-06", weightKg = "0"),
+            measurementSql(child, owner, "2026-11-07", weightKg = null, lengthCm = "-1.0", position = "'LYING'"),
+            measurementSql(child, owner, "2026-11-08", weightKg = null, headCm = "0"),
+        )) assertRejected(CHECK, zero)
+    }
+
     @Test fun `RN-VAC-09 una dosis por nino y el calendario no repite una dosis sin born_from`() = inTransaction {
         val owner = account()
         val child = child(owner)
@@ -221,7 +237,7 @@ class SchemaBaselineTest {
         assertEquals(listOf("set_sync_version"), strings(
             "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'",
         ))
-        assertEquals(listOf("$BASELINE_VERSION true", "2026.11.26.0935 true", "2026.11.28.1915 true"), strings(
+        assertEquals(listOf("$BASELINE_VERSION true", "2026.11.26.0935 true", "2026.11.28.1915 true", "2026.12.04.1710 true"), strings(
             "SELECT version || ' ' || success::text FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
         ))
     }
@@ -274,9 +290,12 @@ class SchemaBaselineTest {
         "INSERT INTO email_tokens (id, account_id, purpose, token_hash, new_email, expires_at) " +
             "VALUES (gen_random_uuid(), '$account', 'CHANGE_EMAIL', decode(repeat('cd', $bytes), 'hex'), " +
             "${newEmail?.let { "'$it'" } ?: "NULL"}, now() + interval '1 day')"
-    private fun measurementSql(child: UUID, author: UUID, measuredOn: String, weightKg: String? = "7.250") =
-        "INSERT INTO measurements (id, child_id, measured_on, weight_kg, author_account_id, author_role, sync_version) " +
-            "VALUES (gen_random_uuid(), '$child', '$measuredOn', ${weightKg ?: "NULL"}, '$author', 'GUARDIAN', nextval('sync_seq'))"
+    private fun measurementSql(
+        child: UUID, author: UUID, measuredOn: String, weightKg: String? = "7.250",
+        lengthCm: String = "NULL", position: String = "NULL", headCm: String = "NULL",
+    ) = "INSERT INTO measurements (id, child_id, measured_on, weight_kg, length_cm, length_position, head_circumference_cm, " +
+        "author_account_id, author_role, sync_version) VALUES (gen_random_uuid(), '$child', '$measuredOn', ${weightKg ?: "NULL"}, " +
+        "$lengthCm, $position, $headCm, '$author', 'GUARDIAN', nextval('sync_seq'))"
     private fun appliedDoseSql(child: UUID, author: UUID, doseCode: String) =
         "INSERT INTO applied_doses (id, child_id, dose_code, author_account_id, author_role, sync_version) " +
             "VALUES (gen_random_uuid(), '$child', $doseCode, '$author', 'GUARDIAN', nextval('sync_seq'))"

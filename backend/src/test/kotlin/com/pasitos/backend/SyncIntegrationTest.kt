@@ -185,14 +185,20 @@ class SyncIntegrationTest {
         transaction(factory.database) { assertEquals(1L, Rows.selectAll().count()) }
     }
 
-    @Test fun `ADR-28 el registro de produccion publica solo hijos y tutorias y rechaza escrituras`() {
-        val production = SyncService(factory.database, productionSyncRegistry())
+    @Test fun `ADR-28 el registro de produccion publica hijos tutorias y mediciones y solo las mediciones se escriben`() {
+        val registry = productionSyncRegistry(Clock.systemUTC())
+        assertEquals(listOf("CHILD" to "children", "GUARDIANSHIP" to "guardianships", "MEASUREMENT" to "measurements"),
+            registry.entities.map { it.name to it.collectionName })
+        val production = SyncService(factory.database, registry)
         transaction(factory.database) { seed() }
-        // Desde I1-B4 publica CHILD y GUARDIANSHIP; las mediciones de prueba no salen hasta que I1-B6 las registre.
+        // Las filas de prueba de sync_test_rows no salen: MEASUREMENT lee la tabla measurements (I1-B6).
         assertEquals(setOf("children", "guardianships"), production.changes(owner, 0).changes.keys)
-        assertEquals("invalid_input", production.push(owner, SyncPushRequest(listOf(mutation(UUID.randomUUID())))).results.single().code)
+        // Llega a MeasurementSyncEntity, que no entiende los datos de la entidad de prueba.
+        val measurement = production.push(owner, SyncPushRequest(listOf(mutation(UUID.randomUUID())))).results.single()
+        assertEquals("invalid_input" to "Los datos de la medición no son válidos", measurement.code to measurement.message)
         val readOnly = mutation(UUID.randomUUID()).copy(entity = "CHILD")
-        assertEquals("invalid_input", service.push(owner, SyncPushRequest(listOf(readOnly))).results.single().code)
+        val child = production.push(owner, SyncPushRequest(listOf(readOnly))).results.single()
+        assertEquals("invalid_input" to "Esta entidad no admite cambios por sincronización", child.code to child.message)
     }
 
     @Test fun `I0-08 cursor invalido o futuro se rechaza sin retroceder`() {

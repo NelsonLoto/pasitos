@@ -49,6 +49,9 @@ enum class ErrorCode(val wireName: String) {
     /** 409: entre la vista previa y la eliminación cambió si hay otros tutores. La app la vuelve a pedir. */
     DELETION_PREVIEW_OUTDATED("deletion_preview_outdated"),
 
+    /** En `/sync/push`: la medición se borró. La app borra su copia, porque no hay nada que corregir (14 §6.2). */
+    MEASUREMENT_NOT_FOUND("measurement_not_found"),
+
     /** Un código que esta versión no conoce. El backend nunca lo envía. */
     UNKNOWN("unknown"),
 }
