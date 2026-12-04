@@ -16,12 +16,6 @@ val BIRTH_WEIGHT_KG_RANGE: ClosedFloatingPointRange<Double> = 0.3..6.5
 val BIRTH_LENGTH_CM_RANGE: ClosedFloatingPointRange<Double> = 25.0..62.0
 val BIRTH_HEAD_CIRCUMFERENCE_CM_RANGE: ClosedFloatingPointRange<Double> = 18.0..42.0
 
-/** Decimales del peso en kg (12 · API, Convenciones). */
-const val WEIGHT_KG_DECIMALS: Int = 3
-
-/** Decimales de la longitud y el perímetro cefálico en cm (12 · API, Convenciones). */
-const val LENGTH_CM_DECIMALS: Int = 1
-
 /**
  * Largo de un texto contado como lo hace PostgreSQL (`char_length`): un emoji cuenta 1, no 2 como en
  * [String.length]. Así el contador de la app, el backend y la base coinciden.

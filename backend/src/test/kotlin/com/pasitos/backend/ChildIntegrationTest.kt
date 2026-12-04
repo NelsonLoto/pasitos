@@ -78,7 +78,7 @@ class ChildIntegrationTest {
     /** Registra qué niños borró, como haría el purgador de otro dominio (RN-HIJ-08). */
     private val purged = java.util.concurrent.CopyOnWriteArrayList<UUID>()
     private val service get() = ChildService(factory.database, clock, listOf(ChildDataPurger { purged.add(it) }))
-    private val sync = SyncService(factory.database, productionSyncRegistry())
+    private val sync = SyncService(factory.database, productionSyncRegistry(clock))
 
     private fun Application.app() {
         configureHttp(factory::isHealthy)
