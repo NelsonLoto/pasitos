@@ -83,7 +83,8 @@ class ChildIntegrationTest {
     private fun Application.app() {
         configureHttp(factory::isHealthy)
         val config = AuthConfig(secret, "1", 500)
-        configureAuth(AuthService(factory.database, config, AuthTokens(config, clock), passwords, clock), config)
+        val links = testEmailLinks(factory.database, clock)
+        configureAuth(AuthService(factory.database, config, AuthTokens(config, clock), passwords, clock, links), config, links)
         configureChildren(service)
     }
 
@@ -93,6 +94,11 @@ class ChildIntegrationTest {
             setBody(Json.encodeToString(RegisterRequest("Prueba", "Sintética", email, "Prueba12345", true)))
         }
         val session = json.decodeFromString<AuthResponse>(response.bodyAsText())
+        transaction(factory.database) {
+            com.pasitos.backend.account.AccountsTable.update({ com.pasitos.backend.account.AccountsTable.id eq UUID.fromString(session.account.id) }) {
+                it[com.pasitos.backend.account.AccountsTable.emailVerifiedAt] = clock.instant()
+            }
+        }
         return Tutor(UUID.fromString(session.account.id), session.accessToken, email)
     }
 

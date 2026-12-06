@@ -65,7 +65,8 @@ class AuthIntegrationTest {
     private fun Application.auth(limit: Int = 500, terms: String = "1") {
         configureHttp(factory::isHealthy)
         val config = AuthConfig(secret, terms, limit)
-        configureAuth(AuthService(factory.database, config, AuthTokens(config, clock), passwords, clock), config)
+        val links = testEmailLinks(factory.database, clock)
+        configureAuth(AuthService(factory.database, config, AuthTokens(config, clock), passwords, clock, links), config, links)
     }
 
     private fun registration(email: String = "synthetic@example.test") = RegisterRequest(
@@ -76,10 +77,14 @@ class AuthIntegrationTest {
         contentType(ContentType.Application.Json); setBody(Json.encodeToString(body))
     }
 
-    private suspend fun HttpClient.register(request: RegisterRequest = registration()): AuthResponse {
+    private suspend fun HttpClient.register(request: RegisterRequest = registration(), verifiedFixture: Boolean = true): AuthResponse {
         val response = send("/auth/register", request)
         assertEquals(HttpStatusCode.Created, response.status)
-        return json.decodeFromString(response.bodyAsText())
+        val session = json.decodeFromString<AuthResponse>(response.bodyAsText())
+        if (verifiedFixture) transaction(factory.database) {
+            AccountsTable.update({ AccountsTable.id eq UUID.fromString(session.account.id) }) { it[emailVerifiedAt] = clock.instant() }
+        }
+        return session
     }
 
     private suspend fun HttpClient.me(access: String) = get("/api/v1/me") { bearerAuth(access) }
@@ -88,9 +93,9 @@ class AuthIntegrationTest {
         assertEquals(code, json.decodeFromString<ErrorResponse>(response.bodyAsText()).code)
     }
 
-    @Test fun `I0-05 registro guarda bcrypt y consentimiento y permite login sin verificar email`() = testApplication {
+    @Test fun `I1-B1 registro conserva sesion inicial pero nuevo login exige email verificado`() = testApplication {
         application { auth() }
-        val session = client.register(registration("  SYNTHETIC@EXAMPLE.TEST  "))
+        val session = client.register(registration("  SYNTHETIC@EXAMPLE.TEST  "), verifiedFixture = false)
         assertEquals("synthetic@example.test", session.account.email)
         assertFalse(session.account.emailVerified)
         assertFalse(session.account.termsPending)
@@ -110,6 +115,12 @@ class AuthIntegrationTest {
         }
         error(client.get("/api/v1/me"), HttpStatusCode.Unauthorized, ErrorCode.UNAUTHORIZED)
         assertEquals(HttpStatusCode.OK, client.me(session.accessToken).status)
+        error(client.send("/auth/login", LoginRequest("SYNTHETIC@example.test", "Prueba12345")), HttpStatusCode.Forbidden, ErrorCode.EMAIL_NOT_VERIFIED)
+        transaction(factory.database) {
+            assertEquals(0, AccountsTable.selectAll().single()[AccountsTable.failedLoginCount])
+            assertEquals(1L, SessionsTable.selectAll().count())
+            AccountsTable.update({ AccountsTable.id eq UUID.fromString(session.account.id) }) { it[emailVerifiedAt] = clock.instant() }
+        }
         val login = client.send("/auth/login", LoginRequest("SYNTHETIC@example.test", "Prueba12345"))
         assertEquals(HttpStatusCode.OK, login.status)
         assertEquals(session.account.id, json.decodeFromString<AuthResponse>(login.bodyAsText()).account.id)

@@ -14,6 +14,9 @@ import com.pasitos.backend.child.configureChildren
 import com.pasitos.backend.sync.SyncService
 import com.pasitos.backend.sync.configureSync
 import java.time.Clock
+import com.pasitos.backend.auth.EmailLinkService
+import com.pasitos.backend.mail.SmtpAccountMail
+import com.pasitos.backend.web.configureAccountWeb
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
@@ -33,7 +36,12 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
     monitor.subscribe(ApplicationStopped) { database.close() }
     configureHttp(database::isHealthy)
     val clock = Clock.systemUTC()
-    configureAuth(AuthService(database.database, config.auth, AuthTokens(config.auth, clock), PasswordHasher(), clock), config.auth)
+    val passwords = PasswordHasher()
+    val mail = SmtpAccountMail(config.mail)
+    monitor.subscribe(ApplicationStopped) { mail.close() }
+    val emailLinks = EmailLinkService(database.database, mail, config.mail.publicBaseUrl, clock, passwords)
+    configureAuth(AuthService(database.database, config.auth, AuthTokens(config.auth, clock), passwords, clock, emailLinks), config.auth, emailLinks)
+    configureAccountWeb(emailLinks)
     configureChildren(ChildService(database.database, clock, productionChildPurgers()))
     configureSync(SyncService(database.database, productionSyncRegistry(clock)))
 }

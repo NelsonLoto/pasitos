@@ -54,8 +54,8 @@ Los contratos están en `shared/api/auth`. El registro exige nombre, apellido, e
 contraseña de al menos 8 caracteres con letra y número, `acceptTerms=true` y la
 versión vigente. El email se normaliza; las contraseñas se guardan con bcrypt, costo
 12. Para contraseñas de más de 72 bytes se usa la estrategia SHA-512 de la biblioteca
-bcrypt; no se descarta el final de la contraseña. En I0 no se exige verificar el email;
-verificación, Google y registro profesional corresponden a tareas posteriores.
+bcrypt; no se descarta el final de la contraseña. La verificación de email se
+incorpora en I1-B1 (ver abajo); Google y registro profesional corresponden a otras tareas.
 
 El acceso usa JWT HS256 de 15 minutos con `sub`, `sid` y `jti`, sin datos personales.
 Las rutas protegidas exigen `Authorization: Bearer <accessToken>` y comprueban que la
@@ -80,6 +80,55 @@ El exceso de pedidos devuelve 429 con `Retry-After`; una cuenta bloqueada devuel
 423. Los errores usan `ErrorResponse` compartido. Los registros no incluyen cuerpos,
 contraseñas, tokens ni datos personales. Este cambio no conecta todavía la pantalla
 Android de inicio de sesión.
+
+## Verificación de email y recuperación (I1-B1, #164)
+
+El registro crea la cuenta sin verificar, guarda el consentimiento y envía un
+email con versiones HTML y texto. Conserva la sesión inicial definida en
+11 · Backend; un nuevo login con contraseña correcta y email sin verificar
+responde **403 email_not_verified**, sin abrir otra sesión ni sumar un intento
+fallido. La pantalla Android para guiar la verificación corresponde a I1-A1.
+
+| Ruta | Uso |
+| --- | --- |
+| `POST /api/v1/auth/email-verification` | Reenvía la verificación: cuerpo `{ "email": "..." }`. |
+| `POST /api/v1/auth/password-reset` | Pide recuperación con el mismo cuerpo. |
+| `GET /web/verify-email?token=...` | Verifica y muestra el resultado. |
+| `GET /web/reset-password?token=...` | Muestra el formulario de contraseña nueva. |
+| `POST /web/reset-password` | Formulario con `token` y `password`; actualiza y revoca todas las sesiones. |
+
+Los pedidos de email responden el mismo mensaje exista o no la cuenta; tampoco
+revelan fallos SMTP. Los errores de transporte se registran sin destinatario,
+cuerpo ni enlace. El reenvío permite reintentar si no se recibió el mensaje.
+El registro envía después del commit: un fallo SMTP no borra la cuenta creada;
+se puede pedir otro enlace por la ruta de reenvío.
+
+Los tokens tienen 256 bits aleatorios y solo se guarda SHA-256 en la tabla
+`email_tokens` existente, sin una migración nueva. Verificación vence a las 24
+horas; recuperación a los 60 minutos. La recuperación invalida todos los enlaces
+de recuperación anteriores de esa cuenta, además de las sesiones. Consumir un
+enlace se confirma junto con su acción, bajo bloqueo de cuenta y token para
+evitar dos consumos simultáneos. Un enlace inválido, vencido o usado muestra un
+formulario para pedir otro. El bloqueo temporal de login no impide recuperar.
+
+Las páginas Thymeleaf no usan cookies de sesión; el token de un uso autoriza
+el cambio. No incluyen recursos de terceros y usan `no-store`, `no-referrer`,
+CSP y formularios sin contraseña precargada. Web y API comparten el límite de
+pedidos de autenticación. Los logs omiten query strings y cuerpos.
+
+En local, levantar Mailpit con Docker y configurar `SMTP_HOST=localhost`,
+`SMTP_PORT=1025`, `MAIL_FROM=pasitos@localhost.test` y
+`PUBLIC_BASE_URL=http://localhost:8080`. Los correos se ven en
+<http://localhost:8025>; Mailpit no los envía a destinatarios reales. Compose
+configura el host interno `mailpit` y permite cambiar el remitente y la URL
+pública (si se publica otro puerto, ajustar también esa URL).
+
+En staging son obligatorias `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` y
+`PUBLIC_BASE_URL` con HTTPS. `SMTP_USER` y `SMTP_PASSWORD` se configuran juntos
+cuando el proveedor exige autenticación; el envío exige STARTTLS y verifica
+certificados. La URL de los enlaces se construye desde esa configuración,
+sin confiar en el Host recibido del navegador. El proveedor y el dominio real
+corresponden a T-10/T-11; no se contratan ni configuran desde esta tarea.
 
 ## Sincronización genérica (I0-08, #162)
 

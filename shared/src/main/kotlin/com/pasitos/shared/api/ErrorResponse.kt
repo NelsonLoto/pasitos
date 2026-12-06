@@ -37,6 +37,7 @@ enum class ErrorCode(val wireName: String) {
     INTERNAL_ERROR("internal_error"),
     INVALID_CREDENTIALS("invalid_credentials"),
     EMAIL_ALREADY_IN_USE("email_already_in_use"),
+    EMAIL_NOT_VERIFIED("email_not_verified"),
     ACCOUNT_LOCKED("account_locked"),
     TERMS_REQUIRED("terms_required"),
 
