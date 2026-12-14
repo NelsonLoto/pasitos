@@ -10,9 +10,9 @@ repositories { mavenCentral() }
 kotlin { jvmToolchain(21) }
 application { mainClass.set("com.pasitos.backend.ApplicationKt") }
 
-val ktorVersion = "3.6.1"
+val ktorVersion = "3.6.2"
 val exposedVersion = "0.61.0"
-val flywayVersion = "13.12.2"
+val flywayVersion = "13.13.0"
 dependencies {
     implementation("com.pasitos:shared")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
@@ -36,8 +36,8 @@ dependencies {
     implementation("com.zaxxer:HikariCP:7.1.0")
     implementation("org.flywaydb:flyway-core:$flywayVersion")
     implementation("org.flywaydb:flyway-database-postgresql:$flywayVersion")
-    implementation("org.postgresql:postgresql:42.7.14")
-    implementation("ch.qos.logback:logback-classic:1.6.7")
+    implementation("org.postgresql:postgresql:42.7.15")
+    implementation("ch.qos.logback:logback-classic:1.6.8")
     implementation("io.github.cdimascio:dotenv-kotlin:6.5.1")
     testImplementation(kotlin("test-junit5"))
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
