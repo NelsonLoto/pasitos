@@ -26,7 +26,8 @@ class GooglePublicKeys(private val provider: JwkProvider = googleJwkProvider(URI
         if (jwk.type != "RSA" || (jwk.algorithm != null && jwk.algorithm != "RS256") ||
             (jwk.usage != null && jwk.usage != "sig")) throw invalidGoogleToken()
         jwk.publicKey as? RSAPublicKey ?: throw invalidGoogleToken()
-    } catch (_: NetworkException) {
+    } catch (failure: NetworkException) {
+        if (failure.cause is GoogleKeyRateExceeded) throw invalidGoogleToken()
         throw googleUnavailable()
     } catch (_: SigningKeyNotFoundException) {
         throw invalidGoogleToken()
@@ -41,7 +42,7 @@ class GooglePublicKeys(private val provider: JwkProvider = googleJwkProvider(URI
 /** El parámetro de URL permite probar JWKS en un servidor local, sin tráfico hacia Google. */
 internal fun googleJwkProvider(url: URL, http: JwksHttpClient? = null): JwkProvider = JwkProviderBuilder(url)
     .cached(10, 1, TimeUnit.DAYS).rateLimited(10, 1, TimeUnit.MINUTES).timeouts(3_000, 3_000)
-    .apply { if (http != null) httpClient(http) }.build()
+    .httpClient(LimitedGoogleJwksHttpClient(http ?: GoogleJwksTransport())).build()
 
 data class GoogleIdentity(val subject: String, val email: String) {
     override fun toString() = "GoogleIdentity([redacted])"

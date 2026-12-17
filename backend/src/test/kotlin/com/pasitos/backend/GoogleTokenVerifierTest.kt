@@ -57,7 +57,7 @@ class GoogleTokenVerifierTest {
         }), clock)
         val failure = assertFailsWith<AuthFailure> { unavailable.verify(TestGoogle.token()) }
         assertEquals(ErrorCode.GOOGLE_UNAVAILABLE, failure.code)
-        assertFalse(failure.message!!.contains("private"))
+        assertFalse(failure.message.contains("private"))
     }
 
     @Test fun `I1-B2 cachea claves y obtiene la clave rotada sin trafico de red`() {
@@ -87,5 +87,18 @@ class GoogleTokenVerifierTest {
         val keys = GooglePublicKeys(provider)
         repeat(11) { assertEquals(ErrorCode.INVALID_GOOGLE_TOKEN, assertFailsWith<AuthFailure> { keys.get("unknown-$it") }.code) }
         assertTrue(calls.get() <= 10)
+    }
+
+    @Test fun `I1-B2 el presupuesto de descargas se recupera al terminar la ventana`() {
+        val time = java.util.concurrent.atomic.AtomicLong(0)
+        val calls = AtomicInteger()
+        val http = LimitedGoogleJwksHttpClient(JwksHttpClient { calls.incrementAndGet(); JwksHttpResponse("{}") }, time::get)
+        val url = URI(GooglePublicKeys.KEYS_URL).toURL()
+        repeat(10) { http.fetch(url) }
+        assertFailsWith<GoogleKeyRateExceeded> { http.fetch(url) }
+        assertEquals(10, calls.get())
+        time.set(java.util.concurrent.TimeUnit.MINUTES.toNanos(1))
+        http.fetch(url)
+        assertEquals(11, calls.get())
     }
 }

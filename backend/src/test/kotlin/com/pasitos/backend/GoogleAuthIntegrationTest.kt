@@ -66,7 +66,7 @@ class GoogleAuthIntegrationTest {
         }
     }
     private fun oldSession(accountId: UUID): UUID = transaction(factory.database) {
-        UUID.randomUUID().also { AuthRepository().insertSession(it, accountId, tokens.hash("synthetic-old-refresh"), "old", clock.instant()) }
+        UUID.randomUUID().also { AuthRepository().insertSession(it, accountId, tokens.hash(UUID.randomUUID().toString()), "old", clock.instant()) }
     }
 
     @Test fun `RF-CTA-03 primer ingreso sin terminos no persiste cuenta consentimiento ni sesion`() {
