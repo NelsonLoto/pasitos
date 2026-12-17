@@ -9,6 +9,10 @@ import com.pasitos.backend.auth.AuthService
 import com.pasitos.backend.auth.AuthTokens
 import com.pasitos.backend.auth.PasswordHasher
 import com.pasitos.backend.auth.configureAuth
+import com.pasitos.backend.auth.google.GoogleAuthService
+import com.pasitos.backend.auth.google.GoogleTokenVerifier
+import com.pasitos.backend.auth.google.GooglePublicKeys
+import com.pasitos.backend.auth.google.configureGoogleAuth
 import com.pasitos.backend.child.ChildService
 import com.pasitos.backend.child.configureChildren
 import com.pasitos.backend.sync.SyncService
@@ -34,6 +38,8 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
     configureHttp(database::isHealthy)
     val clock = Clock.systemUTC()
     configureAuth(AuthService(database.database, config.auth, AuthTokens(config.auth, clock), PasswordHasher(), clock), config.auth)
+    configureGoogleAuth(GoogleAuthService(database.database, config.auth, AuthTokens(config.auth, clock),
+        GoogleTokenVerifier(config.google, GooglePublicKeys(), clock), clock))
     configureChildren(ChildService(database.database, clock, productionChildPurgers()))
     configureSync(SyncService(database.database, productionSyncRegistry(clock)))
 }
