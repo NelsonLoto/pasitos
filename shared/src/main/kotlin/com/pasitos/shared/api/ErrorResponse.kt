@@ -36,6 +36,8 @@ enum class ErrorCode(val wireName: String) {
     RATE_LIMITED("rate_limited"),
     INTERNAL_ERROR("internal_error"),
     INVALID_CREDENTIALS("invalid_credentials"),
+    INVALID_GOOGLE_TOKEN("invalid_google_token"),
+    GOOGLE_UNAVAILABLE("google_unavailable"),
     EMAIL_ALREADY_IN_USE("email_already_in_use"),
     ACCOUNT_LOCKED("account_locked"),
     TERMS_REQUIRED("terms_required"),
