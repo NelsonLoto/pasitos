@@ -81,6 +81,50 @@ El exceso de pedidos devuelve 429 con `Retry-After`; una cuenta bloqueada devuel
 contraseñas, tokens ni datos personales. Este cambio no conecta todavía la pantalla
 Android de inicio de sesión.
 
+## Inicio con Google (I1-B2, #165)
+
+`POST /api/v1/auth/google` recibe `idToken` y devuelve el mismo `AuthResponse`
+que el inicio con contraseña, con acceso de 15 minutos y renovación de 30 días.
+Comparte el límite por IP de `/auth/*`. El botón y Credential Manager en Android
+corresponden a I1-A2 (#173).
+
+En el primer ingreso, sin `acceptTerms=true` responde 409 `terms_required` y no
+guarda cuenta, consentimiento ni sesión. La app debe presentar los términos
+vigentes, pedir confirmación de nombre/apellido y repetir con `firstName` y
+`lastName`; si faltan, responde 400 con `fields`. Se crea un tutor verificado,
+sin contraseña y con la versión vigente del consentimiento. `deviceLabel` es
+opcional. Los datos confirmados no se toman del nombre incluido en el token.
+
+La identidad se busca primero por `sub` de Google y después por email normalizado:
+
+- Si ya está asociada, entra a esa cuenta aunque Google haya cambiado su email.
+- Si coincide con una cuenta verificada, se asocia y conserva contraseña y sesiones.
+- Si coincide con una cuenta sin verificar, la verifica, borra su contraseña y
+  revoca todas sus sesiones antes de crear la nueva (RN-CTA-04, D-69).
+- Si el email ya tiene otro `google_subject`, responde 409 `email_already_in_use`.
+
+La transacción protege asociación y apertura de sesión juntas. Dos primeras
+entradas simultáneas se resuelven con los índices únicos y el reintento de Exposed.
+El bloqueo por contraseñas incorrectas no impide Google ni cambia sus contadores.
+
+`GoogleTokenVerifier` fija RS256 y valida firma, los dos emisores de Google, un
+único `aud` exactamente igual al cliente web configurado, vencimiento con 60
+segundos de tolerancia, `sub` y `email_verified=true`. Token inválido devuelve
+401 `invalid_google_token`; un fallo de red al buscar claves devuelve 503
+`google_unavailable`, sin abrir sesión. No se registran tokens, emails ni nombres.
+
+Las claves se obtienen solo de `https://www.googleapis.com/oauth2/v3/certs`,
+con caché de un día y un máximo de diez búsquedas por minuto; un `kid` nuevo
+permite obtener una clave rotada. No se siguen URLs dentro de los tokens.
+Las pruebas usan claves RSA y respuestas JWKS sintéticas en memoria, sin Google.
+
+`GOOGLE_CLIENT_ID` es opcional. Por defecto usa el cliente web público del proyecto
+`pasitos-751c4`, documentado en 30 · Infraestructura; puede reemplazarse desde
+el entorno, también en Compose. Nunca se usa un secreto de cliente Google.
+La consola del proyecto sigue en modo de prueba: para el uso real, la cuenta
+debe estar habilitada como usuario de prueba y Android debe tener registrado
+su certificado de firma (T-08). No se modifica la consola desde esta tarea.
+
 ## Sincronización genérica (I0-08, #162)
 
 Las tres rutas requieren la sesión JWT vigente y comparten el límite de 120
