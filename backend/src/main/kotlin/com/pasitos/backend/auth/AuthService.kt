@@ -21,6 +21,7 @@ class AuthService(
     val tokens: AuthTokens,
     private val passwords: PasswordHasher,
     private val clock: Clock,
+    private val emailLinks: EmailLinkService,
     private val repository: AuthRepository = AuthRepository(),
 ) {
     private val logger = LoggerFactory.getLogger(AuthService::class.java)
@@ -39,13 +40,15 @@ class AuthService(
         if (!request.acceptTerms || request.termsVersion != config.termsVersion) throw AuthFailure(ErrorCode.TERMS_REQUIRED, "Debés aceptar los términos vigentes y la política de privacidad")
         val hash = passwords.hash(request.password)
         try {
-            return transaction(database) {
+            val response = transaction(database) {
                 if (repository.accountByEmail(email) != null) throw duplicateEmail()
                 val id = UUID.randomUUID()
                 repository.createAccount(id, request.firstName.trim(), request.lastName.trim(), email, hash)
                 repository.consent(id, config.termsVersion, clock.instant())
                 openSession(id, request.deviceLabel)
             }
+            emailLinks.registration(UUID.fromString(response.account.id))
+            return response
         } catch (failure: ExposedSQLException) {
             if (failure.sqlState == "23505") throw duplicateEmail()
             throw failure
@@ -65,7 +68,9 @@ class AuthService(
             // La transacción se confirma antes de lanzar el error: los intentos fallidos se conservan.
             return@transaction Result.failure(invalidCredentials())
         }
-        repository.loginAttempt(account!!.id, 0, null, now)
+        if (!account!!.emailVerified) return@transaction Result.failure(
+            AuthFailure(ErrorCode.EMAIL_NOT_VERIFIED, "Verificá tu email para iniciar sesión"))
+        repository.loginAttempt(account.id, 0, null, now)
         Result.success(openSession(account.id, request.deviceLabel))
     }.getOrThrow()
 

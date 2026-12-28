@@ -10,7 +10,7 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import java.time.Instant
 import java.util.UUID
 
-internal data class AccountRow(val id: UUID, val passwordHash: String?, val failed: Int, val lockedUntil: Instant?) {
+internal data class AccountRow(val id: UUID, val passwordHash: String?, val failed: Int, val lockedUntil: Instant?, val emailVerified: Boolean) {
     override fun toString() = "AccountRow(id=$id)"
 }
 
@@ -19,7 +19,7 @@ internal data class SessionRow(val id: UUID, val accountId: UUID, val hash: Byte
 /** Solo consultas y mapeos. Las transacciones y reglas pertenecen a AuthService. */
 class AuthRepository {
     internal fun accountByEmail(email: String): AccountRow? = A.selectAll().where { A.email eq email }
-        .forUpdate().singleOrNull()?.let { AccountRow(it[A.id], it[A.passwordHash], it[A.failedLoginCount], it[A.lockedUntil]) }
+        .forUpdate().singleOrNull()?.let { AccountRow(it[A.id], it[A.passwordHash], it[A.failedLoginCount], it[A.lockedUntil], it[A.emailVerifiedAt] != null) }
 
     internal fun createAccount(id: UUID, first: String, last: String, email: String, hash: String) {
         A.insert {

@@ -45,6 +45,8 @@ services:
       AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-10}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
+      MAIL_FROM: ${MAIL_FROM:-pasitos@localhost.test}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
     ports:
       - "127.0.0.1:${PORT:-8080}:8080"
     depends_on:

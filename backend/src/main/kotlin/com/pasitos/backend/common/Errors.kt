@@ -37,6 +37,7 @@ fun Application.configureErrors() {
                 ErrorCode.INVALID_INPUT -> HttpStatusCode.BadRequest
                 ErrorCode.EMAIL_ALREADY_IN_USE, ErrorCode.TERMS_REQUIRED -> HttpStatusCode.Conflict
                 ErrorCode.ACCOUNT_LOCKED -> HttpStatusCode(423, "Locked")
+                ErrorCode.EMAIL_NOT_VERIFIED -> HttpStatusCode.Forbidden
                 else -> HttpStatusCode.Unauthorized
             }
             call.respond(status, ErrorResponse(cause.code, cause.message, cause.fields))

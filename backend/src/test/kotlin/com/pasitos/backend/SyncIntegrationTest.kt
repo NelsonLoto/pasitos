@@ -80,6 +80,7 @@ class SyncIntegrationTest {
         com.pasitos.backend.account.AccountsTable.insert {
             it[com.pasitos.backend.account.AccountsTable.id] = id; it[email] = "$id@example.test"
             it[firstName] = "Prueba"; it[lastName] = "Sintética"; it[passwordHash] = hash; it[isGuardian] = true
+            it[emailVerifiedAt] = Instant.parse("2026-11-26T00:00:00Z")
         }
         Caller(id, UUID.randomUUID())
     }
@@ -253,7 +254,8 @@ class SyncIntegrationTest {
         application {
             configureHttp(factory::isHealthy)
             val config = AuthConfig("synthetic-sync-signing-key-".repeat(4), requestsPerMinute = 100)
-            configureAuth(AuthService(factory.database, config, AuthTokens(config, Clock.systemUTC()), passwords, Clock.systemUTC()), config)
+            val links = testEmailLinks(factory.database, Clock.systemUTC())
+            configureAuth(AuthService(factory.database, config, AuthTokens(config, Clock.systemUTC()), passwords, Clock.systemUTC(), links), config, links)
             configureSync(service)
         }
         assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/sync/changes").status)

@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pasitos</title></head>
+<body><main><h1>Pasitos</h1><p role="status" th:text="${message}"></p>
+<form th:if="${!token.isEmpty()}" method="post" action="/web/reset-password">
+<input type="hidden" name="token" th:value="${token}">
+<p><label for="password">Contraseña nueva</label><br><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></p>
+<p>Usá al menos 8 caracteres, una letra y un número.</p><button type="submit">Guardar contraseña</button></form>
+<form th:if="${!requestPath.isEmpty()}" method="post" th:action="${requestPath}">
+<p><label for="email">Email de tu cuenta</label><br><input id="email" name="email" type="email" autocomplete="email" required></p>
+<button type="submit">Pedir un enlace nuevo</button></form></main></body></html>
