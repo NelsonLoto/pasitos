@@ -10,9 +10,9 @@ repositories { mavenCentral() }
 kotlin { jvmToolchain(21) }
 application { mainClass.set("com.pasitos.backend.ApplicationKt") }
 
-val ktorVersion = "3.6.1"
+val ktorVersion = "3.6.2"
 val exposedVersion = "0.61.0"
-val flywayVersion = "13.12.2"
+val flywayVersion = "13.14.0"
 dependencies {
     implementation("com.pasitos:shared")
     implementation("io.ktor:ktor-server-netty:$ktorVersion")
@@ -25,7 +25,7 @@ dependencies {
     implementation("io.ktor:ktor-server-auth-jwt:$ktorVersion")
     implementation("io.ktor:ktor-server-rate-limit:$ktorVersion")
     implementation("io.ktor:ktor-server-thymeleaf:$ktorVersion")
-    implementation("org.simplejavamail:simple-java-mail:9.3.5")
+    implementation("org.simplejavamail:simple-java-mail:9.3.11")
     implementation("com.auth0:java-jwt:4.6.2")
     // Directa para no heredar la 0.24.1 de ktor-server-auth-jwt, que trae Guava 33.6.0 (GHSA-xxph-c9ww-hj94).
     // La usa I1-B2 para verificar los ID tokens de Google.
@@ -38,8 +38,8 @@ dependencies {
     implementation("com.zaxxer:HikariCP:7.1.0")
     implementation("org.flywaydb:flyway-core:$flywayVersion")
     implementation("org.flywaydb:flyway-database-postgresql:$flywayVersion")
-    implementation("org.postgresql:postgresql:42.7.14")
-    implementation("ch.qos.logback:logback-classic:1.6.7")
+    implementation("org.postgresql:postgresql:42.7.15")
+    implementation("ch.qos.logback:logback-classic:1.6.8")
     implementation("io.github.cdimascio:dotenv-kotlin:6.5.1")
     testImplementation(kotlin("test-junit5"))
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
