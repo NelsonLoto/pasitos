@@ -2,8 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // Kotlin con id completo para que Dependabot lo agrupe con el de la app (31 · Calidad e integración continua).
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.4.21"
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
+    id("org.jetbrains.kotlin.jvm") version "2.5.0"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
     `java-library`
 }
 
